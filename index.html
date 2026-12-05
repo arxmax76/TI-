@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A la recerca del Tió</title>
+<meta name="description" content="Una aventura màgica de Nadal: seguiu les pells de mandarina fins a trobar el Tió.">
+<meta name="theme-color" content="#12301f">
+<meta name="color-scheme" content="only light">
+<meta name="author" content="Jordi Arjona Hidalgo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+
+<!-- 1. BENVINGUDA -->
+<section id="s-welcome" class="screen active" aria-labelledby="t-title">
+  <div class="scene-wrap" id="welcome-scene"></div>
+  <div class="welcome-body">
+    <h1 id="t-title">A la recerca del Tió</h1>
+    <p class="subtitle">Una aventura màgica de Nadal</p>
+    <div class="stack-btns">
+      <button class="btn primary big" id="b-start">Començar l'aventura</button>
+      <button class="btn gold big" id="b-continue" hidden>Continuar l'aventura</button>
+      <button class="btn ghost" id="b-demo">Provar el joc</button>
+    </div>
+    <p class="hint" id="welcome-hint"></p>
+    <p class="owner">Una aplicació de Jordi Arjona Hidalgo · © 2026</p>
+  </div>
+  <button class="adult-access" id="b-adult" aria-label="Menú d'adults"></button>
+</section>
+
+<!-- 2. EXPLORADORES -->
+<section id="s-team" class="screen" aria-labelledby="t-team">
+  <header class="bar"><button class="icon-btn" data-back aria-label="Tornar">←</button><h2 id="t-team">Qui sou les exploradores?</h2></header>
+  <div class="scroll-body">
+    <p class="lead">Escriviu el vostre nom i trieu com és el vostre avatar.</p>
+    <div id="team-list" class="team-list"></div>
+    <button class="btn ghost" id="b-add-ex">+ Afegir exploradora</button>
+  </div>
+  <footer class="foot"><button class="btn primary big" id="b-go">Som-hi!</button></footer>
+</section>
+
+<!-- 3. MAPA -->
+<section id="s-map" class="screen" aria-label="Mapa de l'aventura">
+  <div id="map" class="map"></div>
+  <div class="demo-banner" id="demo-banner" hidden>MODE DE PROVA · GPS simulat · toqueu el mapa per moure-us</div>
+  <div class="map-top">
+    <button class="icon-btn round" id="b-exit" aria-label="Sortir de l'aventura">✕</button>
+    <div class="progress" id="progress" aria-live="polite"></div>
+    <button class="icon-btn round" id="b-sound" aria-label="So activat"></button>
+  </div>
+  <div class="map-side">
+    <div class="gps-badge" id="gps-badge" role="status">GPS…</div>
+    <button class="icon-btn round" id="b-layers" aria-label="Tipus de mapa">🗺</button>
+    <div class="compass" id="compass" aria-label="Brúixola"></div>
+    <button class="icon-btn round" id="b-center" aria-label="Centrar el mapa">◎</button>
+  </div>
+  <div class="map-bottom">
+    <div class="prox" id="prox" data-k="nogps">
+      <span class="prox-bell" id="prox-bell"></span>
+      <span class="prox-text" id="prox-text">Buscant el GPS…</span>
+    </div>
+    <div class="gps-warn" id="gps-warn" hidden></div>
+    <div class="offline-note" id="offline-note" hidden></div>
+    <button class="btn found big" id="b-found" disabled>🍊 L'hem trobat!</button>
+    <button class="linklike" id="b-unlock">El botó no s'activa?</button>
+  </div>
+  <div class="demo-pad" id="demo-pad" hidden>
+    <div class="pad">
+      <button data-move="0" aria-label="Nord">▲</button>
+      <button data-move="270" aria-label="Oest">◀</button>
+      <button data-move="90" aria-label="Est">▶</button>
+      <button data-move="180" aria-label="Sud">▼</button>
+    </div>
+    <label class="pad-acc">Precisió GPS simulada
+      <select id="demo-acc"><option value="3">3 m (excel·lent)</option><option value="6" selected>6 m (bona)</option><option value="12">12 m (regular)</option><option value="25">25 m (dolenta)</option><option value="60">60 m (perduda)</option></select>
+    </label>
+    <label class="pad-acc"><input type="checkbox" id="demo-noise" checked> Soroll realista</label>
+  </div>
+</section>
+
+<!-- 6. MENÚ D'ADULTS -->
+<section id="s-adult" class="screen" aria-labelledby="t-adult">
+  <header class="bar adult"><button class="icon-btn" id="b-adult-close" aria-label="Sortir del menú d'adults">←</button><h2 id="t-adult">Menú d'adults</h2></header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="advs" class="on">Aventures</button>
+    <button role="tab" data-tab="edit">Preparar</button>
+    <button role="tab" data-tab="cfg">Ajustos</button>
+    <button role="tab" data-tab="more">So i mapa</button>
+  </nav>
+  <div class="scroll-body adult-body">
+    <div class="pin-warn" id="pin-warn" hidden>El PIN encara és <b>1234</b>. Canvieu-lo a «Ajustos».</div>
+    <div class="tab" id="tab-advs"></div>
+    <div class="tab" id="tab-edit" hidden></div>
+    <div class="tab" id="tab-cfg" hidden></div>
+    <div class="tab" id="tab-more" hidden></div>
+  </div>
+</section>
+
+<!-- CAPES -->
+<div class="overlay" id="ov-layers" hidden><div class="sheet"><h3>Tipus de mapa</h3><div id="layer-list" class="layer-list"></div><button class="btn ghost" data-close>Tancar</button></div></div>
+
+<div class="overlay" id="ov-pin" hidden>
+  <div class="sheet pin-sheet">
+    <h3 id="pin-title">PIN d'adults</h3>
+    <div class="pin-dots" id="pin-dots"></div>
+    <div class="pin-pad" id="pin-pad"></div>
+    <p class="pin-err" id="pin-err" aria-live="assertive"></p>
+    <button class="btn ghost" data-close>Cancel·lar</button>
+  </div>
+</div>
+
+<div class="overlay" id="ov-dialog" hidden><div class="sheet"><h3 id="dlg-title"></h3><div id="dlg-body"></div><div class="dlg-btns" id="dlg-btns"></div></div></div>
+
+<div class="overlay" id="ov-capture" hidden>
+  <div class="sheet">
+    <h3 id="cap-title">Registrant la posició</h3>
+    <p>Quedeu-vos quiets al costat de l'objecte. Es fa la mitjana de diverses lectures GPS.</p>
+    <div class="cap-meter"><div id="cap-bar"></div></div>
+    <p class="cap-stats" id="cap-stats">Esperant el GPS…</p>
+    <p class="cap-warn" id="cap-warn"></p>
+    <label class="field">Nom (opcional)<input id="cap-name" maxlength="40"></label>
+    <label class="field">Observacions (opcional)<input id="cap-notes" maxlength="120" placeholder="Ex.: sota la pedra gran"></label>
+    <div class="dlg-btns"><button class="btn ghost" id="cap-cancel">Cancel·lar</button><button class="btn primary" id="cap-save" disabled>Desar</button></div>
+  </div>
+</div>
+
+<div class="celebrate" id="ov-found" hidden>
+  <canvas class="confetti"></canvas>
+  <div class="cel-card">
+    <div class="cel-art" id="found-art"></div>
+    <h2 id="found-title">Molt bé!</h2>
+    <p id="found-msg"></p>
+    <div class="counter" id="found-count"></div>
+    <button class="btn primary big" id="found-next">Següent pista</button>
+  </div>
+</div>
+
+<div class="celebrate tio-bg" id="ov-tio" hidden>
+  <canvas class="confetti"></canvas>
+  <div class="cel-card">
+    <div class="cel-art magic" id="tio-art"></div>
+    <h2>El Tió ja és molt a prop!</h2>
+    <p id="tio-msg"></p>
+    <button class="btn primary big" id="tio-go">Anem a buscar-lo!</button>
+  </div>
+</div>
+
+<div class="celebrate final-bg" id="ov-final" hidden>
+  <canvas class="confetti"></canvas>
+  <div class="cel-card wide">
+    <div class="final-art" id="final-art"></div>
+    <h2>Enhorabona!</h2>
+    <p id="final-msg"></p>
+    <div class="stats" id="final-stats"></div>
+    <div class="song" id="final-song" aria-label="Cançó tradicional del Caga Tió"></div>
+    <div class="stack-btns">
+      <button class="btn gold" id="final-song-b">🎵 Cantar el Caga Tió</button>
+      <button class="btn ghost" id="final-diploma">Diploma d'exploradores</button>
+      <button class="btn primary" id="final-home">Tornar a l'inici</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+<noscript>Aquesta aplicació necessita JavaScript.</noscript>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
