@@ -68,7 +68,8 @@ export class GpsFilter {
     const dt = Math.max(0.001, (ts - this.ts) / 1000);
     const jump = haversine({ lat: this.lat, lng: this.lng }, { lat, lng });
     const allowed = this.maxSpeed * dt + 2 * (acc + this.accuracy) + 5;
-    if (jump > allowed && this.rejects < this.maxRejects) { this.rejects++; return { accepted: false, position: this.position }; }
+    // Si fa més de 10 s de l'última posició acceptada, es confia en la nova (no quedar-se enganxat)
+    if (jump > allowed && this.rejects < this.maxRejects && dt <= 10) { this.rejects++; return { accepted: false, position: this.position }; }
     if (jump > allowed) { this._set(lat, lng, acc * acc, ts); return { accepted: true, position: this.position, reset: true }; }
     this.rejects = 0;
     this.variance += dt * this.q * this.q;

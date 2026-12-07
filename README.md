@@ -1,4 +1,4 @@
-# A la recerca del Tió · v1.1.1
+# A la recerca del Tió · v1.2.2
 
 **© 2026 Jordi Arjona Hidalgo.** «A la recerca del Tió» es una aplicación creada por Jordi Arjona Hidalgo.
 
@@ -16,6 +16,26 @@ PWA (aplicación web instalable) para buscar el Tió en el bosque siguiendo piel
 | **Pendiente (PA-18)** | Prueba completa en tu Android: ver §6. |
 
 El sonido sí se ha programado y ejecutado sin errores, pero nadie lo ha escuchado todavía: comprobadlo con «So i mapa → Prova d'àudio».
+
+## 1b. Cambios v1.2 (tras la primera prueba real en el bosque)
+
+- El GPS ya no tiene límite de 20 s. Antes, si el móvil tardaba en encontrar señal, algunos navegadores dejaban de enviar posiciones y la app se quedaba en «Esperant el GPS…». Ahora se reintenta solo y hay un vigilante que vuelve a pedir el GPS si pasan 25 s sin lecturas.
+- Registro de pistas: se puede guardar desde la primera lectura («Desar igualment») y hay un botón para colocarla tocando el mapa.
+- Se detecta cuando el móvil solo da ubicación aproximada y se explica cómo activar la ubicación precisa.
+- El botón «L'hem trobat!» amplía el margen según la precisión del GPS de ese momento (hasta 12 m más). Se puede desactivar en «Ajustos».
+- **Modo sin GPS** (con PIN, desde «El botó no s'activa?»): el botón queda siempre activo durante toda la aventura. Nunca avanza solo.
+- **Prueba del GPS** en el menú de adultos → «So i mapa»: muestra las lecturas, la precisión y un diagnóstico.
+- El filtro GPS ya no se queda «enganchado» tras un salto grande.
+- v1.2.2: campo **«Lletra de la cançó final»** en «So i mapa». La letra la escribe el adulto (la app no incluye letras con derechos de autor), se guarda solo en el móvil y avanza de forma aproximada mientras suena la canción propia. Hay una opción para los segundos de introducción.
+- v1.2.1: botón **«⇅ Invertir l'ordre de les pells»** en «Preparar». Si se esconde primero el Tió y se ponen las pieles volviendo hacia atrás, la app lo detecta y propone invertir el orden con un toque.
+
+### Ajustes de Android necesarios (cada móvil)
+1. Ubicación del móvil **activada**.
+2. Configuración → Aplicaciones → **Chrome** (o Firefox) → Permisos → Ubicación → «Permitir solo mientras se usa la app» y **«Usar ubicación precisa» activado**.
+3. Configuración → Ubicación → Servicios de ubicación → **Precisión de la ubicación de Google** activada.
+4. Antes de esconder nada: menú de adultos → «So i mapa» → **Prova del GPS**, 30 s en un lugar abierto.
+
+**Importante:** las aventuras se guardan en el móvil donde se preparan. Hay que jugar con el mismo móvil o pasar la aventura con Exportar → Importar.
 
 ## 2. Análisis técnico y decisiones
 
@@ -91,7 +111,7 @@ Nota: un repositorio público expone el código, no vuestros datos. Las aventura
 2. **Aventures → + Nova aventura**.
 3. En el bosque, con la pestaña **Preparar** abierta:
    - Deja una piel en el suelo, quédate a su lado y pulsa **«🍊 Afegir pell de mandarina»**. Espera 10–20 s mientras se promedian las lecturas (verás la precisión estimada) y pulsa **Desar**. Puedes añadir un nombre u observaciones («sota la pedra gran»).
-   - Repite en orden. Puedes reordenar con ↑ ↓, arrastrar marcadores o editar coordenadas con ✎.
+   - Repite en orden. Puedes reordenar con ↑ ↓ o invertir todo el orden con «⇅ Invertir l'ordre», arrastrar marcadores o editar coordenadas con ✎. La piel 1 es la primera que buscarán.
    - Esconde el Tió y pulsa **«🪵 Guardar la ubicació del Tió»**.
    - Consejos: deja 25–60 m entre pistas, pon las pieles en lugares algo despejados (mejor GPS) y evita colocar dos pistas a menos de 15 m (los cascabeles podrían confundir).
 4. Comprueba que pone **«Aventura llesta per jugar ✓»**.

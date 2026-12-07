@@ -177,7 +177,7 @@ button, input, select { font: inherit; }
 .stats div { background: #fff; border-radius: 14px; padding: 8px 4px; }
 .stats b { display: block; font-family: "Baloo 2", sans-serif; font-size: 24px; color: var(--forest); white-space: nowrap; }
 .stats small { font-size: 13px; color: #6b5a48; }
-.song { font-family: "Baloo 2", sans-serif; font-size: 19px; line-height: 1.25; background: #fff; border-radius: 16px; padding: 10px 14px; border: 2px dashed var(--gold); width: 100%; }
+.song { max-height: 34vh; overflow-y: auto; scroll-behavior: smooth; font-family: "Baloo 2", sans-serif; font-size: 19px; line-height: 1.25; background: #fff; border-radius: 16px; padding: 10px 14px; border: 2px dashed var(--gold); width: 100%; }
 .song span { transition: color .2s; } .song span.on { color: var(--red); }
 .diploma-img { width: 100%; border-radius: 12px; box-shadow: 0 3px 8px rgba(0,0,0,.2); }
 
@@ -237,3 +237,4 @@ input::placeholder { color: #8a7a68; -webkit-text-fill-color: #8a7a68; }
 .btn.primary, .btn.found { color: #fff; }
 .tabs button { -webkit-text-fill-color: currentColor; }
 .owner { margin: 14px 0 0; font-size: 13px; color: var(--gold-l); opacity: .85; letter-spacing: .01em; }
+.gps-diag { margin-top: 10px; display: grid; gap: 8px; }

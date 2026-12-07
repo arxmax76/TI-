@@ -192,6 +192,12 @@ export async function playCustom(blob, { maxSec = 0 } = {}) {
   } catch (e) { console.warn(e); return false; }
 }
 
+/** Progrés de l'àudio propi que sona ara: {t, d} en segons, o null */
+export function customProgress() {
+  if (!customPlayer || customPlayer.paused || !isFinite(customPlayer.duration)) return null;
+  return { t: customPlayer.currentTime, d: customPlayer.duration };
+}
+
 export function stopMelodies() {
   current.forEach(n => { try { n.stop(); } catch { /* ja aturat */ } });
   current = [];

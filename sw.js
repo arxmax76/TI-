@@ -1,6 +1,6 @@
 // Service Worker — «A la recerca del Tió»
 // App shell: precàrrega. Teseles: les desades amb «Desar el mapa» (ICGC) i les ja vistes es serveixen des de la memòria cau.
-const VERSION = 'tio-v1.1.1';
+const VERSION = 'tio-v1.2.2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/game.js', 'js/geo.js', 'js/audio.js', 'js/art.js', 'js/store.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 const RUNTIME = 'tio-runtime-v1', OFFLINE_TILES = 'tio-tiles-offline', MAX_RUNTIME = 1500;

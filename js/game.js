@@ -42,6 +42,9 @@ export function proximityMessage(d, zone, radar = DEFAULT_RADAR) {
   return { key: 'far', text: `Fred! Queden uns ${approx} m`, approx };
 }
 
+/** Marge extra segons la precisió informada pel GPS (màx. 12 m): si el GPS dubta, el botó és més permissiu. */
+export function accuracyMargin(acc) { if (acc == null || !isFinite(acc)) return 0; return Math.min(12, Math.max(0, (acc - 4) * 0.6)); }
+
 /** Estat del botó de confirmació amb histèresi. dCenter: distància al centre VISUAL del cercle. */
 export function buttonEnabled({ dCenter, radius, prev = false, tol = 0, hyst = 2, override = false }) {
   if (override) return true;
@@ -50,7 +53,7 @@ export function buttonEnabled({ dCenter, radius, prev = false, tol = 0, hyst = 2
 }
 
 export function newProgress() {
-  return { found: [], tioFound: false, startedAt: null, finishedAt: null, distance: 0, overrideFor: null, tioRevealedAt: null };
+  return { found: [], tioFound: false, noGps: false, startedAt: null, finishedAt: null, distance: 0, overrideFor: null, tioRevealedAt: null };
 }
 
 /** Objectiu actiu. El Tió només és objectiu quan TOTES les pistes estan confirmades. */
@@ -95,6 +98,13 @@ export function confirmFind(adv, prog, targetId, enabled, now = Date.now()) {
   }
   prog.tioFound = true; prog.finishedAt = now;
   return 'tio';
+}
+
+/** Cert si sembla que les pells s'han posat del Tió cap enrere (la 1 és la més propera al Tió). */
+export function looksReversed(adv) {
+  if (!adv.tio || adv.clues.length < 2) return false;
+  const f = adv.clues[0], l = adv.clues[adv.clues.length - 1];
+  return haversine(f, adv.tio) < haversine(l, adv.tio);
 }
 
 export function adventureProblems(adv) {

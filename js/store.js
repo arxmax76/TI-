@@ -19,11 +19,11 @@ export function defaultExplorers() {
 export function defaultSettings() {
   return {
     pin: '1234', pinChanged: false,
-    radius: 6, tolerance: 1, accOk: 15,
+    radius: 6, tolerance: 1, accOk: 15, adaptAcc: true,
     radar: DEFAULT_RADAR.map(r => ({ ...r })),
     volume: 0.8, sound: true, vibration: true,
     mapType: 'estandard', showFound: true, farArrow: true, wakeLock: true,
-    offsetFrac: 0.65
+    offsetFrac: 0.65, songLyrics: '', lyricsDelay: 0
   };
 }
 

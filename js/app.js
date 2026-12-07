@@ -5,7 +5,7 @@ import * as A from './audio.js';
 import * as S from './store.js';
 import * as Art from './art.js';
 
-const VERSION = '1.1.1';
+const VERSION = '1.2.2';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -148,11 +148,33 @@ function watchGps() {
   if (st.watchId != null) return;
   if (!window.isSecureContext) { st.gpsError = 'Cal obrir l’aplicació amb https:// perquè el GPS funcioni.'; renderGps(); return; }
   if (!('geolocation' in navigator)) { st.gpsError = 'Aquest navegador no té GPS disponible.'; renderGps(); return; }
+  st.watchStartedAt = Date.now();
+  // Sense «timeout»: alguns navegadors aturen el seguiment després d'un error de temps.
   st.watchId = navigator.geolocation.watchPosition(p => onRaw(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.timestamp || Date.now()), err => {
-    st.gpsError = err.code === 1 ? 'Permís de localització denegat. Activeu-lo al navegador (icona del cadenat → Ubicació).' : err.code === 3 ? 'El GPS triga a respondre. Sortiu a un lloc més obert.' : 'No es pot obtenir la posició GPS.';
-    renderGps();
-  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    st.gpsError = err.code === 1 ? 'Permís de localització denegat. Activeu-lo al navegador (icona del cadenat → Ubicació) i a Android (Configuració → Aplicacions → navegador → Permisos → Ubicació).' : 'Encara no hi ha senyal GPS. Espereu una mica en un lloc obert.';
+    renderGps(); st.rawListeners.forEach(fn => fn.onError && fn.onError(st.gpsError));
+    if (err.code !== 1) restartGps(3000);
+  }, { enableHighAccuracy: true, maximumAge: 2000 });
 }
+function addRawListener(fn) {
+  st.rawListeners.add(fn); watchGps();
+  if (st.lastRaw && Date.now() - st.lastFixAt < 8000) setTimeout(() => st.rawListeners.has(fn) && fn(st.lastRaw), 0);
+  try { navigator.geolocation.getCurrentPosition(p => onRaw(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.timestamp || Date.now()), () => { /* el seguiment continua */ }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }); } catch { /* res */ }
+}
+function restartGps(delay = 0) {
+  if (st.restartT) return;
+  st.restartT = setTimeout(() => {
+    st.restartT = null;
+    if (st.watchId != null) { navigator.geolocation.clearWatch(st.watchId); st.watchId = null; }
+    if ($('#s-map').classList.contains('active') && !demo || st.rawListeners.size) watchGps();
+  }, delay);
+}
+// Vigilant: si fa més de 25 s que no arriba cap lectura, es torna a demanar el GPS.
+setInterval(() => {
+  if (st.watchId == null || demo) return;
+  const last = Math.max(st.lastFixAt || 0, st.watchStartedAt || 0);
+  if (Date.now() - last > 25000) restartGps(0);
+}, 5000);
 function stopPosition() {
   if (st.watchId != null && !st.rawListeners.size) { navigator.geolocation.clearWatch(st.watchId); st.watchId = null; }
   if (st.demoTimer) { clearInterval(st.demoTimer); st.demoTimer = null; }
@@ -166,7 +188,8 @@ function demoEmit() {
   onRaw(p.lat, p.lng, acc, Date.now());
 }
 function onRaw(lat, lng, acc, ts) {
-  st.gpsError = null; st.lastFixAt = Date.now();
+  st.gpsError = null; st.lastFixAt = Date.now(); st.lastRaw = { lat, lng, acc, ts };
+  st.coarseCount = acc > 150 ? (st.coarseCount || 0) + 1 : 0;
   st.rawListeners.forEach(fn => fn({ lat, lng, acc, ts }));
   if (!$('#s-map').classList.contains('active')) return;
   const r = st.filter.process(lat, lng, acc, ts);
@@ -176,6 +199,7 @@ function onRaw(lat, lng, acc, ts) {
 }
 setInterval(() => { if ($('#s-map').classList.contains('active') && !demo && st.lastFixAt && Date.now() - st.lastFixAt > 15000) { st.gpsError = 'Fa estona que no arriba senyal GPS.'; renderGps(); } }, 5000);
 
+const COARSE_MSG = 'El mòbil només dona una ubicació aproximada. Activeu «Ubicació precisa» per al navegador: Configuració d’Android → Aplicacions → Chrome (o Firefox) → Permisos → Ubicació.';
 function renderGps() {
   const b = $('#gps-badge'), acc = st.rawAcc;
   if (demo) { b.className = 'gps-badge sim'; b.textContent = `SIMULAT ±${Math.round(acc || 0)} m`; }
@@ -184,6 +208,7 @@ function renderGps() {
   else { b.className = 'gps-badge ' + (acc <= 8 ? 'good' : acc <= cfg().accOk ? 'mid' : 'bad'); b.textContent = `GPS ±${Math.round(acc)} m`; }
   const w = $('#gps-warn');
   if (st.gpsError) { w.textContent = st.gpsError; w.hidden = false; }
+  else if (st.coarseCount >= 2 && !demo) { w.textContent = COARSE_MSG; w.hidden = false; }
   else if (acc != null && acc > cfg().accOk) { w.textContent = `El GPS no és prou precís ara mateix (±${Math.round(acc)} m). Els cascavells són orientatius. Si sou dins del cercle i el botó no s’activa, un adult el pot desbloquejar.`; w.hidden = false; }
   else w.hidden = true;
 }
@@ -276,14 +301,14 @@ function updateGame() {
   fb.textContent = t.type === 'tio' ? '🪵 Hem trobat el Tió!' : '🍊 L’hem trobat!';
   if (t.type === 'done') { fb.disabled = true; A.stopRadar(); return; }
   const dist = G.distances(st.pos, a, t, c.radius);
-  if (!dist) { setProx({ key: 'nogps', text: st.gpsError ? 'Sense GPS' : 'Buscant el GPS…' }); fb.disabled = !(pr.overrideFor === t.id); st.btn = !fb.disabled; A.setRadar(null); return; }
+  if (!dist) { setProx({ key: 'nogps', text: pr.noGps ? 'Mode sense GPS: busqueu amb el mapa!' : st.gpsError ? 'Sense GPS' : 'Buscant el GPS…' }); fb.disabled = !(pr.overrideFor === t.id || pr.noGps); st.btn = !fb.disabled; A.setRadar(null); return; }
   st.zone = G.zoneWithHysteresis(dist.dReal, st.zone, c.radar, 1);
   const z = G.capZoneForAccuracy(st.zone, st.rawAcc, c.accOk, c.radar);
   const msg = G.proximityMessage(dist.dReal, z, c.radar);
   if (msg.key === 'far') { const dz = Math.max(0, dist.dCenter - c.radius); const ap = dz < 100 ? Math.round(dz / 10) * 10 : Math.round(dz / 25) * 25; msg.text = 'Fred!'; msg.sub = `uns ${ap} m fins a la zona`; }
   setProx(msg);
   if (!st.overlay && A.getEnabled()) A.setRadar(G.intervalFor(z, c.radar)); else A.setRadar(null);
-  st.btn = G.buttonEnabled({ dCenter: dist.dCenter, radius: c.radius, prev: st.btn, tol: c.tolerance, hyst: 2, override: pr.overrideFor === t.id });
+  st.btn = G.buttonEnabled({ dCenter: dist.dCenter, radius: c.radius, prev: st.btn, tol: c.tolerance + (c.adaptAcc ? G.accuracyMargin(st.rawAcc) : 0), hyst: 2, override: pr.overrideFor === t.id || !!pr.noGps });
   fb.disabled = !st.btn;
   // guia discontínua quan som lluny
   const far = c.farArrow && dist.dCenter - c.radius > 25;
@@ -362,18 +387,36 @@ async function showFinal() {
   const km = pr.distance >= 1000 ? (pr.distance / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(pr.distance) + ' m';
   $('#final-stats').innerHTML = `<div><b>${min}</b><small>minuts</small></div><div><b>${a.clues.length}</b><small>pells trobades</small></div><div><b>${km}</b><small>recorregut aprox.</small></div>`;
   const hasSong = !!(await S.getAudio('tioFound'));
-  $('#final-song').hidden = hasSong; $('#final-song').innerHTML = SONG.map(l => `<span>${l}</span>`).join('<br>');
+  const lines = hasSong ? userLyrics() : SONG;
+  $('#final-song').hidden = !lines.length;
+  $('#final-song').innerHTML = lines.map(l => `<span>${esc(l)}</span>`).join('<br>');
   $('#final-song-b').textContent = hasSong ? '🎵 Tornar a posar la cançó' : '🎵 Cantar el Caga Tió';
   $('#ov-final').hidden = false; confetti($('#ov-final canvas'), 6000);
   setTimeout(singSong, 700);
 }
+const userLyrics = () => String(cfg().songLyrics || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 80);
+let lyricT = null;
 async function singSong() {
+  clearInterval(lyricT);
   const blob = await S.getAudio('tioFound');
   const custom = await A.playCustom(blob);
-  const dur = custom ? 9 : A.cagaTio();
-  const spans = $$('#final-song span'), step = (dur * 1000) / (spans.length + 0.5);
-  spans.forEach((s, i) => { setTimeout(() => { spans.forEach(x => x.classList.remove('on')); s.classList.add('on'); }, i * step); });
-  setTimeout(() => spans.forEach(x => x.classList.remove('on')), spans.length * step + 800);
+  const spans = $$('#final-song span'), box = $('#final-song');
+  const mark = i => { spans.forEach((x, k) => x.classList.toggle('on', k === i)); const s = spans[i]; if (s && box.scrollHeight > box.clientHeight) box.scrollTop = s.offsetTop - box.offsetTop - box.clientHeight / 2 + 12; };
+  if (custom) {
+    // La lletra avança segons el temps de la cançó (aproximat: es reparteix per igual entre les línies)
+    const t0 = Date.now();
+    lyricT = setInterval(() => {
+      const p = A.customProgress();
+      if (!p) { if (Date.now() - t0 > 3000) { clearInterval(lyricT); mark(-1); } return; }
+      const lead = Math.max(0, (cfg().lyricsDelay || 0));
+      const f = Math.max(0, (p.t - lead) / Math.max(1, p.d - lead));
+      mark(Math.min(spans.length - 1, Math.floor(f * spans.length)));
+    }, 250);
+    return;
+  }
+  const dur = A.cagaTio(), step = (dur * 1000) / (spans.length + 0.5);
+  spans.forEach((s, i) => setTimeout(() => mark(i), i * step));
+  setTimeout(() => mark(-1), spans.length * step + 800);
 }
 async function showDiploma() {
   const a = adv(), pr = a.progress;
@@ -483,7 +526,7 @@ $$('[data-back]').forEach(b => b.onclick = () => { if (st.teamBack) { const f = 
 $('#b-found').onclick = onFound;
 $('#found-next').onclick = () => closeCelebration('#ov-found');
 $('#tio-go').onclick = () => closeCelebration('#ov-tio');
-$('#final-home').onclick = () => { $('#ov-final').hidden = true; leaveGame(); };
+$('#final-home').onclick = () => { clearInterval(lyricT); $('#ov-final').hidden = true; leaveGame(); };
 $('#final-song-b').onclick = async () => { await A.unlock(); singSong(); };
 $('#final-diploma').onclick = showDiploma;
 $('#b-center').onclick = () => { st.follow = true; if (st.pos) st.map.setView([st.pos.lat, st.pos.lng], Math.max(st.map.getZoom(), 18)); else fitView(); };
@@ -491,8 +534,12 @@ $('#b-exit').onclick = async () => { if (await confirmDlg('Sortir de l’aventur
 $('#b-unlock').onclick = async () => {
   const a = adv(), t = G.activeTarget(a, a.progress); if (t.type === 'done') return;
   if (!(await askPin('Desbloqueig excepcional'))) return;
-  a.progress.overrideFor = t.id; saveD(); updateGame();
-  toast('Botó habilitat. Premeu-lo només quan hàgiu trobat l’objecte de veritat.', 4200);
+  const r = await dialog('El GPS no funciona bé?', `<p>Podeu habilitar el botó només per a aquesta pista, o passar a <b>mode sense GPS</b> per a tota l’aventura: el botó estarà sempre actiu i les nenes buscaran guiant-se pel mapa i per vosaltres.</p><p class="muted">Cap pista s’avança sola: sempre cal prémer el botó.</p>`,
+    [{ label: 'Cancel·lar', value: null }, { label: 'Només aquesta pista', value: 'one', cls: 'gold' }, { label: a.progress.noGps ? 'Treure el mode sense GPS' : 'Mode sense GPS', value: 'all', cls: 'primary' }]);
+  if (!r) return;
+  if (r === 'one') { a.progress.overrideFor = t.id; toast('Botó habilitat. Premeu-lo només quan hàgiu trobat l’objecte de veritat.', 4200); }
+  else { a.progress.noGps = !a.progress.noGps; toast(a.progress.noGps ? 'Mode sense GPS activat: el botó queda sempre actiu.' : 'Mode sense GPS desactivat.', 4200); }
+  saveD(); updateGame();
 };
 $('#b-layers').onclick = () => {
   $('#layer-list').innerHTML = Object.entries(LAYERS).map(([k, l]) => `<button data-l="${k}" class="${k === st.layerKey ? 'on' : ''}">${l.name}<small>${l.desc}</small></button>`).join('');
@@ -543,13 +590,14 @@ async function openAdult() {
   A.unlock();
   st.editId = data.activeId; show('s-adult'); renderAdult('advs');
 }
-$('#b-adult-close').onclick = () => { closeAdminGps(); renderWelcome(); show('s-welcome'); };
+$('#b-adult-close').onclick = () => { closeAdminGps(); stopGpsTest(); renderWelcome(); show('s-welcome'); };
 $$('.tabs button').forEach(b => b.onclick = () => renderAdult(b.dataset.tab));
 function renderAdult(tab) {
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $$('.tab').forEach(t => (t.hidden = t.id !== 'tab-' + tab));
   $('#pin-warn').hidden = cfg().pinChanged;
   if (tab !== 'edit') closeAdminGps();
+  if (tab !== 'more') stopGpsTest();
   ({ advs: renderAdvs, edit: renderEdit, cfg: renderCfg, more: renderMore })[tab]();
 }
 
@@ -632,7 +680,10 @@ function renderEdit() {
     </div>
     <p class="small-print">Els cercles discontinus mostren la zona que veuran les nenes (desplaçada de manera estable). El punt petit és la posició real. Podeu arrossegar els marcadors per corregir-los.</p>
   </div>
-  <div class="card"><h3>Recorregut</h3><ol class="clue-list" id="e-list"></ol></div>`;
+  <div class="card"><h3>Ordre del recorregut</h3>
+    <p class="muted">La pell 1 és la primera que buscaran les nenes; l’última les porta al Tió.</p>
+    <div id="e-order"></div>
+    <ol class="clue-list" id="e-list"></ol></div>`;
   $('#e-activate')?.addEventListener('click', () => { data.activeId = a.id; saveReal(); renderEdit(); });
   $('#e-add-gps').onclick = () => capture('clue');
   $('#e-tio-gps').onclick = () => capture('tio');
@@ -660,7 +711,7 @@ function renderEdit() {
     if (!st.aPos) { st.aPos = L.circleMarker([r.lat, r.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2c5aa0', fillOpacity: 1 }).addTo(st.amap); if (!a.clues.length && !a.tio) st.amap.setView([r.lat, r.lng], 18); }
     else st.aPos.setLatLng([r.lat, r.lng]);
   };
-  st.rawListeners.add(st.adminRaw); watchGps();
+  addRawListener(st.adminRaw);
   setTimeout(() => st.amap?.invalidateSize(), 80);
 }
 function refreshProblems() { const a = editAdv(), probs = G.adventureProblems(a), el = $('#e-probs'); if (el) { el.className = 'problems ' + (probs.length ? '' : 'ok'); el.innerHTML = probs.length ? probs.join('<br>') : 'Aventura llesta per jugar ✓'; } }
@@ -680,7 +731,21 @@ function drawAdminMap(fit) {
   if (a.clues.length > 1) L.polyline(a.clues.map(c => [c.lat, c.lng]).concat(a.tio ? [[a.tio.lat, a.tio.lng]] : []), { color: '#2f7d4a', weight: 2, dashArray: '2 6', interactive: false }).addTo(st.aLayer);
   if (fit) { if (pts.length > 1) st.amap.fitBounds(pts, { padding: [30, 30], maxZoom: 19 }); else if (pts.length) st.amap.setView(pts[0], 18); else st.amap.setView([41.6, 1.8], 8); }
 }
+function renderOrderTools() {
+  const a = editAdv(), box = $('#e-order'); if (!box) return;
+  const rev = G.looksReversed(a);
+  box.innerHTML = (rev ? `<p class="problems">Sembla que heu posat les pells des del Tió cap enrere: ara la pell 1 és la que queda més a prop del Tió. Si les nenes han de començar per l’altra punta, invertiu l’ordre.</p>` : '') +
+    (a.clues.length > 1 ? `<div class="row" style="margin:8px 0"><button class="btn small ${rev ? 'primary' : ''}" id="e-reverse">⇅ Invertir l’ordre de les pells</button></div>` : '');
+  $('#e-reverse')?.addEventListener('click', async () => {
+    const started = a.progress.startedAt || a.progress.found.length;
+    if (started && !(await confirmDlg('Invertir l’ordre?', 'Aquesta aventura ja s’ha començat. En invertir l’ordre se’n reiniciarà el progrés.', 'Invertir i reiniciar'))) return;
+    a.clues.reverse(); if (started) a.progress = G.newProgress();
+    saveReal(); drawAdminMap(false); renderClueList(); refreshProblems();
+    toast(`Ordre invertit: ara la pell 1 és la més lluny del Tió`);
+  });
+}
 function renderClueList() {
+  renderOrderTools();
   const a = editAdv(), ul = $('#e-list'); if (!ul) return;
   const accTxt = x => x.acc ? `±${x.acc} m` : 'manual';
   ul.innerHTML = a.clues.map((c, i) => `<li data-i="${i}"><span class="n">${i + 1}</span><div><b>${esc(c.name || 'Pell ' + (i + 1))}</b><div class="muted">${accTxt(c)}${c.notes ? ' · ' + esc(c.notes) : ''}</div></div>
@@ -710,23 +775,35 @@ function capture(kind) {
   const a = editAdv(); const samples = []; const t0 = Date.now(), DUR = 20000;
   $('#cap-title').textContent = kind === 'tio' ? '🪵 Guardant la ubicació del Tió' : `🍊 Pell de mandarina ${a.clues.length + 1}`;
   $('#cap-name').parentElement.hidden = kind === 'tio'; $('#cap-notes').parentElement.hidden = kind === 'tio';
-  $('#cap-name').value = ''; $('#cap-notes').value = ''; $('#cap-save').disabled = true; $('#cap-bar').style.width = '0';
-  $('#cap-stats').textContent = 'Esperant el GPS…'; $('#cap-warn').textContent = '';
+  $('#cap-name').value = ''; $('#cap-notes').value = ''; $('#cap-save').disabled = true; $('#cap-save').textContent = 'Desar'; $('#cap-bar').style.width = '0';
+  $('#cap-stats').textContent = 'Esperant el GPS…'; $('#cap-warn').textContent = ''; $('#cap-map').hidden = true;
   $('#ov-capture').hidden = false;
   let res = null;
+  const tick = setInterval(() => { // compte enrere i ajuda si no arriba res
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (!samples.length) {
+      $('#cap-stats').textContent = `Esperant el GPS… (${s} s)`;
+      if (s >= 20) { $('#cap-warn').textContent = st.coarseCount ? COARSE_MSG : 'No arriba senyal GPS. Comproveu que la ubicació del mòbil està activada i en mode precís, i sortiu a un lloc més obert. També la podeu col·locar tocant el mapa.'; $('#cap-map').hidden = false; }
+    }
+  }, 1000);
   const listener = r => {
     samples.push(r); res = averageReadings(samples);
     const el = Math.min(1, (Date.now() - t0) / DUR);
     $('#cap-bar').style.width = Math.round(el * 100) + '%';
-    $('#cap-stats').textContent = `Lectures: ${res.used}/${res.total} · millor ±${Math.round(res.best)} m · estimació ±${Math.round(res.acc)} m`;
-    $('#cap-warn').textContent = res.acc > cfg().accOk ? 'Precisió baixa: espereu una mica o apropeu-vos a una clariana.' : '';
-    if (samples.length >= 3) $('#cap-save').disabled = false;
-    if (el >= 1) { st.rawListeners.delete(listener); $('#cap-stats').textContent += ' · llest'; }
+    $('#cap-stats').textContent = `Lectures: ${res.total} · ara ±${Math.round(r.acc)} m · millor ±${Math.round(res.best)} m · estimació ±${Math.round(res.acc)} m`;
+    const poor = res.acc > cfg().accOk;
+    $('#cap-warn').textContent = r.acc > 150 ? COARSE_MSG : poor ? 'Precisió baixa: espereu uns segons més si podeu, o deseu igualment i, si cal, corregiu-la després arrossegant el marcador al mapa.' : '';
+    $('#cap-map').hidden = !poor;
+    $('#cap-save').disabled = false;
+    $('#cap-save').textContent = poor ? `Desar igualment (±${Math.round(res.acc)} m)` : `Desar (±${Math.round(res.acc)} m)`;
+    if (el >= 1 && samples.length >= 3) { $('#cap-stats').textContent += ' · llest'; }
   };
-  st.rawListeners.add(listener); watchGps();
-  if (st.gpsError) $('#cap-warn').textContent = st.gpsError;
-  const done = () => { st.rawListeners.delete(listener); $('#ov-capture').hidden = true; };
+  listener.onError = msg => { if (!samples.length) { $('#cap-warn').textContent = msg; $('#cap-map').hidden = false; } };
+  addRawListener(listener);
+  if (st.gpsError) listener.onError(st.gpsError);
+  const done = () => { clearInterval(tick); st.rawListeners.delete(listener); $('#ov-capture').hidden = true; };
   $('#cap-cancel').onclick = done;
+  $('#cap-map').onclick = () => { done(); st.picking = kind; $('#amap').classList.add('picking'); $('#amap').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast(kind === 'tio' ? 'Toqueu el mapa on heu amagat el Tió' : 'Toqueu el mapa on heu deixat la pell'); };
   $('#cap-save').onclick = () => {
     if (!res) return; done();
     const p = { lat: res.lat, lng: res.lng, acc: res.acc };
@@ -747,7 +824,8 @@ function renderCfg() {
     <label class="field">Marge per activar el botó (m)<input type="number" id="c-tol" min="0" max="10" step="0.5" value="${c.tolerance}"></label>
     <label class="field">Precisió GPS acceptable (m)<input type="number" id="c-acc" min="4" max="60" step="1" value="${c.accOk}"></label>
     <label class="field">Desplaçament del cercle (% del radi)<input type="number" id="c-off" min="0" max="85" step="5" value="${Math.round(c.offsetFrac * 100)}"></label>
-  </div><p class="small-print">El botó s’activa a ${c.radius} m + ${c.tolerance} m del centre del cercle i es desactiva a partir de 2 m més (histèresi). El desplaçament fa que l’objecte no sigui al centre, però sempre dins del cercle.</p></div>
+  </div><label class="toggle"><input type="checkbox" id="c-adapt" ${c.adaptAcc ? 'checked' : ''}> Ampliar el marge quan el GPS és poc precís (recomanat al bosc)</label>
+  <p class="small-print">El botó s’activa a ${c.radius} m + ${c.tolerance} m del centre del cercle${c.adaptAcc ? ', més fins a 12 m extra segons la precisió del GPS en aquell moment' : ''} i es desactiva a partir de 2 m més (histèresi). El desplaçament fa que l’objecte no sigui al centre, però sempre dins del cercle.</p></div>
   <div class="card"><h3>Radar de cascavells</h3><table class="radar"><tr><th>Fins a (m)</th><th>Un cascavell cada (s)</th></tr>
     ${c.radar.map((r, i) => `<tr><td><input type="number" data-r="${i}" data-f="d" min="0.5" step="0.5" value="${r.d}"></td><td><input type="number" data-r="${i}" data-f="i" min="0.1" step="0.1" value="${r.i}"></td></tr>`).join('')}
   </table><p class="small-print">Més lluny de ${c.radar[0].d} m: silenci. Les distàncies han d’anar de més gran a més petita.</p></div>
@@ -778,6 +856,7 @@ function renderCfg() {
   $('#c-found').onchange = e => { c.showFound = e.target.checked; saveReal(); };
   $('#c-arrow').onchange = e => { c.farArrow = e.target.checked; saveReal(); };
   $('#c-wake').onchange = e => { c.wakeLock = e.target.checked; saveReal(); };
+  $('#c-adapt').onchange = e => { c.adaptAcc = e.target.checked; saveReal(); renderCfg(); };
   $('#c-team').onclick = () => { st.teamBack = () => { show('s-adult'); renderAdult('cfg'); }; st.teamThen = st.teamBack; renderTeam(); show('s-team'); };
   $('#c-pin').onclick = async () => {
     const v = await ask('Nou PIN (4 a 8 xifres)', [{ label: 'Nou PIN', type: 'password', inputmode: 'numeric', max: 8 }, { label: 'Repetiu el PIN', type: 'password', inputmode: 'numeric', max: 8 }]);
@@ -795,12 +874,19 @@ async function renderMore() {
   const el = $('#tab-more'), a = adv();
   const has = {}; for (const [k] of SLOTS) has[k] = !!(await S.getAudio(k));
   const layer = LAYERS[cfg().mapType];
-  el.innerHTML = `<div class="card"><h3>Prova d’àudio</h3><p class="muted">Pugeu el volum del mòbil i comproveu que se sent bé.</p><div class="row">
+  el.innerHTML = `<div class="card"><h3>Prova del GPS</h3><p class="muted">Feu-la al bosc abans d’amagar res: quieteu-vos 30 segons en un lloc obert.</p>
+    <div class="row"><button class="btn small primary" id="g-start">Començar la prova</button><button class="btn small" id="g-stop" hidden>Aturar</button></div>
+    <div id="g-out" class="gps-diag" hidden></div></div>
+  <div class="card"><h3>Prova d’àudio</h3><p class="muted">Pugeu el volum del mòbil i comproveu que se sent bé.</p><div class="row">
     <button class="btn small" data-snd="bell">Cascavell</button><button class="btn small" data-snd="radar">Radar (de lluny a a prop)</button>
     <button class="btn small" data-snd="jb">Jingle Bells</button><button class="btn small" data-snd="chimes">Campanetes</button>
     <button class="btn small" data-snd="drum">Redoble màgic</button><button class="btn small" data-snd="ct">Caga Tió</button><button class="btn small" data-snd="vib">Vibració</button><button class="btn small danger" data-snd="stop">Aturar</button></div></div>
   <div class="card"><h3>Les vostres cançons</h3><p class="muted">Podeu posar la cançó que vulgueu (per exemple «Tió de Nadal» d’El Pot Petit, o una gravació vostra cantant). Pugeu un fitxer d’àudio (MP3, M4A, OGG…) que tingueu al mòbil: es desa només en aquest mòbil i sona a l’aparició del Tió (25 s) i sencera a la celebració final.</p>
     <p class="small-print">L’app no inclou cançons amb drets d’autor. Feu servir una còpia que tingueu legalment, només per a ús familiar, i no la pugeu mai al repositori de GitHub.</p>
+    <label class="field" style="margin-top:6px">Lletra de la cançó final (opcional)
+      <textarea id="m-lyrics" rows="7" placeholder="Escriviu aquí la lletra, una línia per vers. Sortirà a la pantalla final mentre sona la cançó." style="font-size:16px;padding:10px 12px;border-radius:12px;border:2px solid var(--cream-d);width:100%">${esc(cfg().songLyrics || '')}</textarea></label>
+    <label class="field">Segons d’introducció abans de cantar<input type="number" id="m-delay" min="0" max="60" step="1" value="${cfg().lyricsDelay || 0}"></label>
+    <p class="small-print">La lletra la poseu vosaltres i es desa només en aquest mòbil. Avança de manera aproximada al llarg de la cançó.</p>
     ${SLOTS.map(([k, lab]) => `<div class="row spread" style="margin:8px 0"><span><b>${lab}</b><br><span class="muted">${has[k] ? 'Àudio propi ✓' : 'So generat'}</span></span><span class="row">
       <label class="btn small" style="display:inline-grid;place-items:center">Pujar…<input type="file" accept="audio/*" data-up="${k}" hidden></label>
       ${has[k] ? `<button class="btn small" data-play="${k}">▶</button><button class="btn small danger" data-rm="${k}">Treure</button>` : ''}</span></div>`).join('')}</div>
@@ -822,8 +908,46 @@ async function renderMore() {
   el.querySelectorAll('[data-up]').forEach(inp => inp.onchange = async () => { const f = inp.files[0]; if (!f) return; if (f.size > 8e6) return toast('L’àudio és massa gran (màx. 8 MB)'); try { await S.putAudio(inp.dataset.up, f); toast('Àudio desat'); } catch { toast('No s’ha pogut desar l’àudio'); } renderMore(); });
   el.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => { await A.unlock(); A.setEnabled(true); A.playCustom(await S.getAudio(b.dataset.play)); });
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { await S.delAudio(b.dataset.rm); renderMore(); });
+  $('#m-lyrics').oninput = e => { data.settings.songLyrics = e.target.value.slice(0, 4000); saveReal(); };
+  $('#m-delay').onchange = e => { const v = +e.target.value; data.settings.lyricsDelay = isFinite(v) ? Math.min(60, Math.max(0, v)) : 0; saveReal(); };
   $('#m-dl')?.addEventListener('click', () => downloadArea(a, cfg().mapType));
+  $('#g-start').onclick = gpsTest; $('#g-stop').onclick = stopGpsTest;
   $('#m-clear').onclick = async () => { try { await caches.delete('tio-tiles-offline'); $('#m-status').textContent = 'Mapes desats esborrats.'; } catch { $('#m-status').textContent = 'No disponible en aquest navegador.'; } };
+}
+
+// --- Prova del GPS ---
+async function gpsTest() {
+  stopGpsTest();
+  const out = $('#g-out'), t0 = Date.now(); const rs = [];
+  out.hidden = false; $('#g-start').hidden = true; $('#g-stop').hidden = false;
+  let perm = 'desconegut';
+  try { perm = { granted: 'concedit', denied: 'denegat', prompt: 'encara no s’ha demanat' }[(await navigator.permissions.query({ name: 'geolocation' })).state] || perm; } catch { /* no suportat */ }
+  const br = /Firefox\//.test(navigator.userAgent) ? 'Firefox' : /Chrome\//.test(navigator.userAgent) ? 'Chrome' : 'altre';
+  const draw = (err) => {
+    const s = Math.round((Date.now() - t0) / 1000), last = rs[rs.length - 1], best = rs.length ? Math.min(...rs.map(r => r.acc)) : null;
+    let v = '', cls = '';
+    if (err && !rs.length) { v = err; cls = 'bad'; }
+    else if (!rs.length) { v = s < 20 ? 'Esperant la primera lectura…' : 'No arriba cap lectura. Comproveu que la ubicació del mòbil està activada i el permís del navegador.'; cls = s < 20 ? '' : 'bad'; }
+    else if (last.acc > 150) { v = COARSE_MSG; cls = 'bad'; }
+    else if (last.acc <= 10) { v = 'GPS molt bo. Podeu jugar amb el radi de 6 m.'; cls = 'ok'; }
+    else if (last.acc <= 20) { v = 'GPS acceptable. Recomanat: radi 8–10 m (a «Ajustos»).'; cls = 'mid'; }
+    else { v = 'GPS dolent aquí. Proveu en una clariana, espereu més, o jugueu amb el mode sense GPS.'; cls = 'bad'; }
+    out.innerHTML = `<p class="problems ${cls === 'ok' ? 'ok' : ''}">${esc(v)}</p>
+      <table class="radar"><tr><td>Navegador</td><td><b>${br}</b></td></tr><tr><td>Permís d’ubicació</td><td><b>${perm}</b></td></tr>
+      <tr><td>Lectures rebudes</td><td><b>${rs.length}</b> en ${s} s</td></tr>
+      <tr><td>Precisió ara</td><td><b>${last ? '±' + Math.round(last.acc) + ' m' : '—'}</b></td></tr>
+      <tr><td>Millor precisió</td><td><b>${best != null ? '±' + Math.round(best) + ' m' : '—'}</b></td></tr></table>`;
+  };
+  const listener = r => { rs.push(r); draw(); };
+  listener.onError = msg => draw(msg);
+  st.gpsTest = { listener, timer: setInterval(() => draw(st.gpsError), 1000) };
+  addRawListener(listener); draw();
+}
+function stopGpsTest() {
+  if (!st.gpsTest) return;
+  st.rawListeners.delete(st.gpsTest.listener); clearInterval(st.gpsTest.timer); st.gpsTest = null;
+  if ($('#g-start')) { $('#g-start').hidden = false; $('#g-stop').hidden = true; }
+  if (!$('#s-map').classList.contains('active') && !st.rawListeners.size) stopPosition();
 }
 
 // --- Descàrrega de teseles (només ICGC) ---

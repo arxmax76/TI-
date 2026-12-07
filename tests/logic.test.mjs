@@ -64,6 +64,14 @@ t('10', 'Rebutja un salt impossible de 300 m en 1 s', !r1.accepted);
 const avg = averageReadings([{ lat: base.lat, lng: base.lng, acc: 4 }, { lat: base.lat + 0.00002, lng: base.lng, acc: 5 }, { lat: base.lat + 0.001, lng: base.lng, acc: 40 }]);
 t('6.2', 'La mitjana descarta lectures dolentes', avg.used === 2 && haversine(avg, base) < 3);
 
+// Marge adaptatiu
+t('10', 'Marge extra segons precisió (0 m amb ±4 m, 6 m amb ±14 m, màx. 12 m)', G.accuracyMargin(4) === 0 && Math.abs(G.accuracyMargin(14) - 6) < 1e-9 && G.accuracyMargin(100) === 12);
+t('10', 'Amb GPS dolent (±20 m) el botó s’activa a 14 m del centre', G.buttonEnabled({ dCenter: 14, radius: 6, tol: 1 + G.accuracyMargin(20) }));
+t('4.7', 'Mode sense GPS: botó actiu però no avança sol', (() => { const a2 = { id: 'B', clues: [{ id: 'x', lat: 0, lng: 0 }], tio: { lat: 0, lng: 0.001 }, progress: G.newProgress() }; a2.progress.noGps = true; const en = G.buttonEnabled({ dCenter: 999, radius: 6, override: a2.progress.noGps }); return en && a2.progress.found.length === 0 && G.confirmFind(a2, a2.progress, 'x', en) === 'lastClue'; })());
+
+// Ordre del recorregut
+t('6.2', 'Detecta pells posades des del Tió cap enrere', (() => { const T = { lat: 41.42, lng: 2.11 }; const near = destination(T, 0, 20), far = destination(T, 0, 120); return G.looksReversed({ tio: T, clues: [near, far] }) && !G.looksReversed({ tio: T, clues: [far, near] }); })());
+
 // Noms
 t('4.2', 'Noms: «Carla i Nara» / «A, B i C»', G.joinNames(['Carla', 'Nara']) === 'Carla i Nara' && G.joinNames(['A', 'B', 'C']) === 'A, B i C');
 console.log(`\n${ok} correctes, ${ko} errors`); process.exit(ko ? 1 : 0);
